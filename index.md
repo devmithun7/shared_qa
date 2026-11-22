@@ -13,12 +13,12 @@ The framework will provide a **versioned dbt package, documented test catalogue 
 
 | Component | Purpose |
 |---|---|
-| **Reusable test package** | Use **`dbt_utils` and `dbt_expectations` as the primary libraries for reusable data tests**. When an applicable test is unavailable in either package, implement a custom test. Reusable custom checks will be included in the shared package. |
+| **Reusable test package** | Use **`dbt_expectations` as the main library** for reusable data tests. Use **`dbt_utils` only for checks `dbt_expectations` doesn't have**. Add a custom test only when neither has one. Reusable custom checks will be included in the shared package. |
 | **Test catalogue** | Document each **custom** test’s purpose, parameters, applicable layers, expected result and limitations. Tests from `dbt_expectations` and `dbt_utils` are documented by those libraries. See the [custom test catalogue](#custom-test-catalogue). |
 | **Configuration guidance** | Explain how to configure each **custom** test: models, columns, keys, comparison filters, time windows, tolerances and severity. |
 | **Execution and reporting standards** | Define when checks run, how failures are reported and how execution history is retained. |
 
-Choose one implementation when multiple packages offer equivalent checks for the same requirement.
+When both packages offer an equivalent check for the same requirement, use the `dbt_expectations` one.
 
 ## Testing responsibilities by layer
 
@@ -120,7 +120,7 @@ dbt’s `relationships` test excludes null values. A mandatory foreign key there
 
 | Area | Approach |
 |---|---|
-| **Test implementation** | Select applicable checks from `dbt_utils` and `dbt_expectations`. Develop custom tests for requirements those packages do not support. Document the parameters and expected behaviour of each catalogue entry. |
+| **Test implementation** | Select applicable checks from `dbt_expectations` first, then `dbt_utils` for anything it doesn't cover. Develop custom tests for requirements neither package supports. Document the parameters and expected behaviour of each catalogue entry. |
 | **Development and CI** | Run **dbt unit tests for intermediate business logic and edge cases** in development and CI, and exclude them from production runs. Run relevant dbt data tests on changed models and affected dependencies. Check documentation and published schemas. |
 | **Production** | Run selected data tests with model builds. Explicitly schedule source freshness checks and downstream reconciliation according to business criticality and execution cost. |
 | **Incremental processing** | For incremental models, validate inserts, updates, reruns and backfills through controlled scenarios. Include delete handling and late-arriving data where applicable. Check the resulting persisted target state. |
