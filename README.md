@@ -8,7 +8,7 @@ A shared dbt testing package. Every team installs this one package and gets the 
 |---|---|
 | [dbt_expectations](https://github.com/metaplane/dbt-expectations) | The main test library. Use these tests first. |
 | [dbt_utils](https://github.com/dbt-labs/dbt-utils) | Used only for checks dbt_expectations doesn't have, such as `relationships_where`, `mutually_exclusive_ranges`, `equality` and `sequential_values`. |
-| shared_qa | Four custom tests for checks neither library has. See [Custom tests](#custom-tests). |
+| shared_qa | Five custom tests for checks neither library has. See [Custom tests](#custom-tests). |
 
 Installing shared_qa installs both libraries, so you don't need to list them in your own `packages.yml`.
 
@@ -38,7 +38,7 @@ If your project already lists dbt_expectations or dbt_utils, keep their versions
 
 The full catalogue for these tests (purpose, layers, expected result, limitations and configuration guidance) is on the [framework page](https://devmithun7.github.io/shared_qa/#custom-test-catalogue).
 
-None of them report null keys, or keys missing from the other model. Pair them with `dbt_expectations.expect_column_values_to_not_be_null` and `dbt_utils.relationships_where`, so each problem shows up in exactly one test.
+The four tests that follow a key don't report null keys, or keys missing from the other model. Pair them with `dbt_expectations.expect_column_values_to_not_be_null` and `dbt_utils.relationships_where`, so each problem shows up in exactly one test.
 
 ### relationships_multi_column
 
@@ -89,6 +89,18 @@ For a table where each row points at its parent, checks that no node is part of 
 | `parent_column` | yes | Column holding the parent id |
 | `root_condition` | no | When a node has no parent, for example `"parent_id is null or parent_id = '-1'"`. Default: parent is null |
 | `max_depth` | no | Most levels allowed above a node. Set it to the depth cap of any walk built on this table. Default `10` |
+
+### change_from_previous_day
+
+For tables with a date column, works out one number per day, such as row count or total spend, and fails for each recent day that changed by more than a set percent from the calendar day before. A rise and a drop count the same. Only the last `days_to_check` days are tested, counted back from the newest date in the data. It also reports a recent day with no data for the day before, and a day whose day before was 0. Add it at model level, on tables that keep their old dates, such as facts. A full load table only holds today's data, so it has no day before.
+
+| Argument | Required | Meaning |
+|---|---|---|
+| `date_column` | yes | The date column to group by, for example `spend_dt` |
+| `measure` | yes | What to work out per day, for example `count(*)` or `sum(spend_amount_usd)` |
+| `max_change_percent` | yes | The largest change allowed from the day before, in percent |
+| `days_to_check` | no | How many of the newest days to test. Default `7` |
+| `row_condition` | no | Filter on the rows counted, for example `"is_active_fl = 'Y'"` |
 
 ## Unit tests
 
