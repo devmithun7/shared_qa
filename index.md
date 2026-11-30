@@ -141,9 +141,9 @@ This approach follows dbt’s guidance to focus testing on new transformations a
 
 These are the framework's own tests, for checks that neither dbt_expectations nor dbt_utils covers. Tests from those two libraries are documented by the libraries themselves. The tests live in the [shared_qa package](https://github.com/devmithun7/shared_qa).
 
-None of the custom tests report null keys, or keys missing from the other model. Pair each one with `dbt_expectations.expect_column_values_to_not_be_null` and `dbt_utils.relationships_where`, so every problem shows up in exactly one test.
+The four custom tests that follow a key don't report null keys, or keys missing from the other model. Pair each one with `dbt_expectations.expect_column_values_to_not_be_null` and `dbt_utils.relationships_where`, so every problem shows up in exactly one test.
 
-Each test was checked on dbt 1.10 and 1.11: it passes on correct data and catches planted defects, with the exact number of failing rows expected. All four compile to valid Trino SQL.
+Each test was checked on dbt 1.10 and 1.11: it passes on correct data and catches planted defects, with the exact number of failing rows expected. All five compile to valid Trino SQL.
 
 ### relationships_multi_column
 
@@ -295,6 +295,49 @@ models:
                 max_depth: 4
               config:
                 tags: [baseline]
+```
+
+### change_from_previous_day
+
+**Purpose:** for tables with a date column, checks that each recent day's number, such as row count or total spend, didn't change by more than a set percent from the calendar day before. It catches days where a load only partly ran, or ran twice. Neither library has a period over period check.
+
+| Parameter | Required | Meaning |
+|---|---|---|
+| `date_column` | yes | The date column to group by |
+| `measure` | yes | What to work out per day, for example `count(*)` or `sum(spend_amount_usd)` |
+| `max_change_percent` | yes | The largest change allowed from the day before, in percent |
+| `days_to_check` | no | How many of the newest days to test. Default `7` |
+| `row_condition` | no | Filter on the rows counted, for business counts such as active products |
+
+**Applicable layers:** facts and other tables that keep their old dates, such as incremental models.
+
+**Expected result:** passes when none of the last `days_to_check` days changed by more than `max_change_percent`. A rise and a drop count the same. Each failing row shows the date, the value, the day before's value, the percent change and the problem: `changed by more than N%`, `no data for the day before`, or `day before was 0`.
+
+**Limitations:** the days are counted back from the newest date in the data, not from today, so a table that stopped loading still passes; pair it with `dbt_expectations.expect_row_values_to_have_recent_data`. It doesn't work on full load tables, which only hold today's data. For those, compare the table with its source using `dbt_expectations.expect_table_row_count_to_equal_other_table`.
+
+**Configuration:** add it at model level. Keep `days_to_check` small so old dates don't fail again on every run, but long enough to cover any period where old data can still be corrected, for example 35 days if ad spend is restated for a month. Wider limits suit data that swings a lot from day to day, such as daily spend. To warn at one level and fail at another, add the test twice with different `max_change_percent` values and severities.
+
+```yaml
+models:
+  - name: fct_marketing_spend
+    data_tests:
+      - shared_qa.change_from_previous_day:
+          arguments:
+            date_column: spend_dt
+            measure: count(*)
+            max_change_percent: 80
+            days_to_check: 7
+          config:
+            tags: [volume]
+      - shared_qa.change_from_previous_day:
+          arguments:
+            date_column: spend_dt
+            measure: sum(spend_amount_usd)
+            max_change_percent: 50
+            days_to_check: 7
+          config:
+            tags: [reconciliation]
+            severity: warn
 ```
 
 ## Recommendations to consider
