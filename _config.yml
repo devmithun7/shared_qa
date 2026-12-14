@@ -1,3 +1,3 @@
-title: QA framework checks mapped to dbt tests
-description: Each QA framework check with its dbt_expectations and dbt_utils test
+title: QA framework tests and their dbt_expectations equivalents
+description: Each QA framework test with its dbt_expectations test
 theme: jekyll-theme-cayman
