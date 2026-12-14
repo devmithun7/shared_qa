@@ -34,30 +34,52 @@ Add them under `config:` on a test, or set them for all tests under `data_tests:
 
 ## Organising the tests
 
-Keep tests out of `models/schema.yml`. Give each model its own YAML file under `tests/`, grouped by domain and layer.
+Keep tests out of `models/schema.yml` and put them under `tests/`, grouped by domain and layer.
 
 ```
 tests/
   cm360/
-    intermediate/<model_name>.yml
-    dimensions/<model_name>.yml
-    facts/<model_name>.yml
+    intermediate/
+    dimensions/
+    facts/
   finance/
-    intermediate/<model_name>.yml
-    dimensions/<model_name>.yml
-    facts/<model_name>.yml
+    intermediate/
+    dimensions/
+    facts/
 ```
 
-**One file per model**
+**To decide: how many YAML files in each folder?**
+
+| Option | Example | Good for |
+|---|---|---|
+| One file per model | `tests/cm360/facts/<model_name>.yml` | Finding a model's tests quickly, and fewer merge conflicts when several people edit tests |
+| One file per layer | `tests/cm360/facts/_facts.yml` | Fewer files, and every model in the layer seen in one place |
+
+One file per model:
 
 ```yaml
 models:
   - name: <model_name>
-    description: "<model description>"
     columns:
       - name: <column_name>
         data_tests:
           - dbt_expectations.expect_column_values_to_not_be_null
+```
+
+One file per layer, with every model in the folder listed in the same file:
+
+```yaml
+models:
+  - name: <fact_model_1>
+    columns:
+      - name: <column_name>
+        data_tests:
+          - dbt_expectations.expect_column_values_to_not_be_null
+  - name: <fact_model_2>
+    columns:
+      - name: <column_name>
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_unique
 ```
 
 **Settings for a whole folder** in `dbt_project.yml`
@@ -81,7 +103,7 @@ dbt test --select path:tests/cm360/dimensions
 dbt build --select tag:finance
 ```
 
-**Rule:** a model can appear in only one YAML file in the project. If it's already in `models/schema.yml`, move its whole entry (description, columns, contract) into its file under `tests/`. Otherwise dbt stops with a "found two schema.yml entries" error.
+**Rule:** a model can appear in only one YAML file in the project. If it's already in `models/schema.yml`, move its whole entry (description, columns, contract) into the file under `tests/`. Otherwise dbt stops with a "found two schema.yml entries" error.
 
 ## QA framework tests
 
