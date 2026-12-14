@@ -32,6 +32,42 @@ Add them under `config:` on a test, or set them for all tests under `data_tests:
       tags: ["scd2"]
 ```
 
+## What to test in each layer
+
+**Rule:** test a rule in the layer where its logic is added. Test again further down only when something new happens there, such as a new join, a new calculation or a change in grain. Don't repeat checks on columns carried forward unchanged.
+
+### Source
+* Freshness against the agreed delivery time, using dbt source freshness
+* Required fields and source keys are not null and unique at the source's grain. A source that keeps history can have the same key more than once
+* Expected columns and data types are present
+
+### Intermediate
+* Filtering keeps the right rows and drops the right ones
+* Deduplication picks the correct surviving record
+* Calculations, mappings and conversions are correct
+* Joins don't multiply or lose rows, or change the grain
+* Business logic and edge cases are covered with dbt unit tests, run only in development and CI
+
+### Dimensions
+* Surrogate key is unique and not null
+* Business key is unique at the intended grain
+* Required attributes are populated
+* Links to other dimensions are valid
+* SCD2 models: see [SCD2 testing](#scd2-testing)
+
+### Facts
+* Grain and required keys
+* Every dimension key exists in its dimension, plus a not null test where the key is required, because `relationships` skips nulls
+* Counts and totals match the upstream data, with no missing or duplicated rows
+* Measures and dates are correct
+* For SCD2 joins, the fact points at the version valid on the fact's date
+
+### Aggregates
+* One row per reporting group
+* Counts and totals per group match the detail rows. Matching only the grand total can hide amounts in the wrong group
+* Metric definitions such as sums, ratios and distinct counts are correct
+* No missing periods and no double counting
+
 ## Organising the tests
 
 Keep tests out of `models/schema.yml` and put them under `tests/`, grouped by domain and layer.
