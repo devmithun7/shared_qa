@@ -5,6 +5,33 @@ title: dbt_expectations test mapping
 
 # dbt_expectations test mapping
 
+## Test settings to consider
+
+| Setting | What it does | Example |
+|---|---|---|
+| `severity` | Makes a failing test an error, which stops `dbt build`, or a warning, which doesn't | `severity: warn` |
+| `warn_if` | Number of failing rows that gives a warning | `warn_if: ">0"` |
+| `error_if` | Number of failing rows that gives an error. It's ignored when `severity` is `warn` | `error_if: ">10"` |
+| `store_failures` | Saves the failing rows in the database. Each run replaces the last run's rows | `store_failures: true` |
+| `store_failures_as` | Saves them as a `table`, `view` or `ephemeral`. It takes precedence over `store_failures` | `store_failures_as: view` |
+| `limit` | Caps the number of failing rows returned. The failure count is capped too, so keep it above `error_if` | `limit: 1000` |
+| `tags` | Groups tests so a set can run on its own, for example `dbt test --select tag:scd2` | `tags: ["scd2"]` |
+| `enabled` | Turns a test on or off | `enabled: false` |
+| `schema` | Schema for stored failures. By default dbt adds it to your target schema, so `dbt_test_audit` becomes `<target_schema>_dbt_test_audit` | `schema: dbt_test_audit` |
+
+Add them under `config:` on a test, or set them for all tests under `data_tests:` in `dbt_project.yml`:
+
+```yaml
+- dbt_expectations.expect_column_values_to_not_be_null:
+    config:
+      severity: error
+      warn_if: ">0"
+      error_if: ">10"
+      store_failures_as: view
+      limit: 1000
+      tags: ["scd2"]
+```
+
 ## QA framework tests
 
 | QA framework check type | dbt_expectations test | dbt_utils test | Match |
