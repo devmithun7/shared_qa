@@ -37,36 +37,62 @@ Add them under `config:` on a test, or set them for all tests under `data_tests:
 **Rule:** test a rule in the layer where its logic is added. Test again further down only when something new happens there, such as a new join, a new calculation or a change in grain. Don't repeat checks on columns carried forward unchanged.
 
 ### Source
-* Freshness against the agreed delivery time, using dbt source freshness
-* Required fields and source keys are not null and unique at the source's grain. A source that keeps history can have the same key more than once
-* Expected columns and data types are present
+
+| Check | What it covers | Test |
+|---|---|---|
+| **Timeliness** | Data arrived within the agreed delivery window | dbt source freshness, or `expect_row_values_to_have_recent_data` |
+| **Completeness** | Required fields are populated | `expect_column_values_to_not_be_null` |
+| **Entity integrity** | Source key is unique at the source's grain. A source that keeps history can repeat a key, so test key and change time together | `expect_column_values_to_be_unique`, `expect_compound_columns_to_be_unique` |
+| **Schema conformance** | Expected columns exist with the expected data types | `expect_table_columns_to_contain_set`, `expect_column_values_to_be_of_type` |
+| **Domain validity** | Values fall in the allowed set, range or format | `expect_column_values_to_be_in_set`, `expect_column_values_to_be_between`, `expect_column_values_to_match_regex` |
+| **Volume** | Row count is within the normal range | `expect_table_row_count_to_be_between` |
 
 ### Intermediate
-* Filtering keeps the right rows and drops the right ones
-* Deduplication picks the correct surviving record
-* Calculations, mappings and conversions are correct
-* Joins don't multiply or lose rows, or change the grain
-* Business logic and edge cases are covered with dbt unit tests, run only in development and CI
+
+| Check | What it covers | Test |
+|---|---|---|
+| **Filter correctness** | The eligible population is kept and the intended exclusions are applied | dbt unit tests |
+| **Deduplication and survivorship** | The correct record survives when duplicates or competing sources exist | dbt unit tests, plus `expect_compound_columns_to_be_unique` on the output key |
+| **Transformation accuracy** | Derived fields, mappings, formulas and conversions are correct | dbt unit tests, `expect_column_values_to_be_in_set` for mapped values |
+| **Join cardinality** | Joins don't fan out (multiply rows) or drop rows | `expect_table_row_count_to_equal_other_table` against the eligible input |
+| **Grain preservation** | One row still represents the intended entity or event | `expect_compound_columns_to_be_unique` on the grain columns |
+| **Reconciliation** | Counts and totals match the eligible input after the intended rules | `expect_table_aggregation_to_equal_other_table` |
+
+Run unit tests only in development and CI, and keep them out of production with `--exclude-resource-type unit_test`.
 
 ### Dimensions
-* Surrogate key is unique and not null
-* Business key is unique at the intended grain
-* Required attributes are populated
-* Links to other dimensions are valid
-* SCD2 models: see [SCD2 testing](#scd2-testing)
+
+| Check | What it covers | Test |
+|---|---|---|
+| **Entity integrity** | Surrogate key is unique and not null | `expect_column_values_to_be_unique`, `expect_column_values_to_not_be_null` |
+| **Business key uniqueness** | One row per natural key at the intended grain (one current row per key for SCD2) | `expect_column_values_to_be_unique`, with `row_condition` for SCD2 |
+| **Attribute completeness** | Mandatory attributes are populated. Optional ones may be null | `expect_column_values_to_not_be_null` |
+| **Domain validity** | Attributes hold allowed values and formats | `expect_column_values_to_be_in_set`, `expect_column_values_to_match_regex` |
+| **Referential integrity** | Keys pointing at other dimensions exist there | dbt `relationships` |
+| **Unknown member** | The default row for unmatched keys (for example `-1`) exists | `expect_column_distinct_values_to_contain_set` |
+| **History integrity** | SCD2 versions don't overlap and the current row rules hold | See [SCD2 testing](#scd2-testing) |
 
 ### Facts
-* Grain and required keys
-* Every dimension key exists in its dimension, plus a not null test where the key is required, because `relationships` skips nulls
-* Counts and totals match the upstream data, with no missing or duplicated rows
-* Measures and dates are correct
-* For SCD2 joins, the fact points at the version valid on the fact's date
+
+| Check | What it covers | Test |
+|---|---|---|
+| **Grain uniqueness** | One row per transaction, event or snapshot | `expect_compound_columns_to_be_unique` |
+| **Referential integrity** | Every foreign key exists in its dimension, with no orphan rows. Add a not null test for mandatory keys, because `relationships` skips nulls | dbt `relationships`, `expect_column_values_to_not_be_null` |
+| **Point in time integrity** | For SCD2 joins, the fact points at the version valid on the fact's date | shared_qa `value_in_matched_range` |
+| **Completeness and coverage** | No eligible upstream records are missing | `expect_table_row_count_to_equal_other_table`, `expect_column_distinct_count_to_equal_other_table` |
+| **Measure reconciliation** | Business totals match the upstream data | `expect_table_aggregation_to_equal_other_table` |
+| **Measure validity** | Amounts and quantities fall in sensible ranges and signs | `expect_column_values_to_be_between` |
+| **Date validity and continuity** | Dates are in range and no expected days are missing | `expect_column_values_to_be_between`, `expect_row_values_to_have_data_for_every_n_datepart` |
+| **Volume anomalies** | Daily rows or totals don't jump unexpectedly | `expect_column_values_to_be_within_n_moving_stdevs` |
 
 ### Aggregates
-* One row per reporting group
-* Counts and totals per group match the detail rows. Matching only the grand total can hide amounts in the wrong group
-* Metric definitions such as sums, ratios and distinct counts are correct
-* No missing periods and no double counting
+
+| Check | What it covers | Test |
+|---|---|---|
+| **Reporting grain** | One row per combination of reporting keys | `expect_compound_columns_to_be_unique` |
+| **Reconciliation by group** | Counts and totals per group match the detail rows. Matching only the grand total can hide amounts in the wrong group | `expect_table_aggregation_to_equal_other_table` with `group_by` |
+| **Metric accuracy** | Sums, ratios, averages and distinct counts follow their definitions | dbt unit tests, `expression_is_true` |
+| **Period coverage** | No expected periods are missing | `expect_row_values_to_have_data_for_every_n_datepart` |
 
 ## Organising the tests
 
