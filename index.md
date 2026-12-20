@@ -78,7 +78,7 @@ Run unit tests only in development and CI, and keep them out of production with 
 |---|---|---|
 | **Grain uniqueness** | One row per transaction, event or snapshot | `expect_compound_columns_to_be_unique` |
 | **Referential integrity** | Every foreign key exists in its dimension, with no orphan rows. Add a not null test for mandatory keys, because `relationships` skips nulls | dbt `relationships`, `expect_column_values_to_not_be_null` |
-| **Point in time integrity** | For SCD2 joins, the fact points at the version valid on the fact's date | shared_qa `value_in_matched_range` |
+| **Point in time integrity** | For SCD2 joins, the fact points at the version valid on the fact's date | edp_data_tests `value_in_matched_range` |
 | **Completeness and coverage** | No eligible upstream records are missing | `expect_table_row_count_to_equal_other_table`, `expect_column_distinct_count_to_equal_other_table` |
 | **Measure reconciliation** | Business totals match the upstream data | `expect_table_aggregation_to_equal_other_table` |
 | **Measure validity** | Amounts and quantities fall in sensible ranges and signs | `expect_column_values_to_be_between` |
@@ -198,4 +198,4 @@ Values in angle brackets are placeholders. `severity`, `warn_if` and `error_if` 
 | 8 | Old rows have an end date | `expect_column_values_to_not_be_null` | On `<valid_to>`<br>`row_condition: "<is_current> = false"` |
 | 9 | Start date is before end date | `expect_column_pair_values_A_to_be_greater_than_B` | `column_A: <valid_to>`<br>`column_B: <valid_from>`<br>`row_condition: "<valid_to> is not null"` |
 | 10 | No overlaps or gaps between versions | None in dbt_expectations, so dbt_utils `mutually_exclusive_ranges` | `lower_bound_column: <valid_from>`<br>`upper_bound_column: "coalesce(<valid_to>, date '9999-12-31')"`<br>`partition_by: <natural_key>`<br>`gaps: not_allowed` |
-| 11 | Fact rows point at the version valid at the event time | None in either library, so shared_qa `value_in_matched_range` | On the fact's `<fact_key>`<br>`to: ref("<scd2_model>")`<br>`field: <surrogate_key>`<br>`value_column: <event_time>`<br>`lower_bound_column: <valid_from>`<br>`upper_bound_column: <valid_to>` |
+| 11 | Fact rows point at the version valid at the event time | None in either library, so edp_data_tests `value_in_matched_range` | On the fact's `<fact_key>`<br>`to: ref("<scd2_model>")`<br>`field: <surrogate_key>`<br>`value_column: <event_time>`<br>`lower_bound_column: <valid_from>`<br>`upper_bound_column: <valid_to>` |
