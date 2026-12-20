@@ -1,4 +1,4 @@
-# shared_qa
+# edp_data_tests
 
 A shared dbt testing package. Every team installs this one package and gets the same data tests at the same versions, then adds the tests it needs to its own models.
 
@@ -8,9 +8,9 @@ A shared dbt testing package. Every team installs this one package and gets the 
 |---|---|
 | [dbt_expectations](https://github.com/metaplane/dbt-expectations) | The main test library. Use these tests first. |
 | [dbt_utils](https://github.com/dbt-labs/dbt-utils) | Used only for checks dbt_expectations doesn't have, such as `relationships_where`, `mutually_exclusive_ranges`, `equality` and `sequential_values`. |
-| shared_qa | Five custom tests for checks neither library has. See [Custom tests](#custom-tests). |
+| edp_data_tests | Five custom tests for checks neither library has. See [Custom tests](#custom-tests). |
 
-Installing shared_qa installs both libraries, so you don't need to list them in your own `packages.yml`.
+Installing edp_data_tests installs both libraries, so you don't need to list them in your own `packages.yml`.
 
 ## Requirements
 
@@ -28,7 +28,7 @@ Add this to your project's `packages.yml`, then run `dbt deps`:
 
 ```yaml
 packages:
-  - git: "https://github.com/devmithun7/shared_qa.git"
+  - git: "https://github.com/devmithun7/edp-data-tests.git"
     revision: "0.2.0"
 ```
 
@@ -36,7 +36,7 @@ If your project already lists dbt_expectations or dbt_utils, keep their versions
 
 ## Custom tests
 
-The full catalogue for these tests (purpose, layers, expected result, limitations and configuration guidance) is on the [framework page](https://devmithun7.github.io/shared_qa/#custom-test-catalogue).
+Testing guidance for the team, including what to test in each layer, is on the [framework page](https://devmithun7.github.io/edp-data-tests/).
 
 The four tests that follow a key don't report null keys, or keys missing from the other model. Pair them with `dbt_expectations.expect_column_values_to_not_be_null` and `dbt_utils.relationships_where`, so each problem shows up in exactly one test.
 
