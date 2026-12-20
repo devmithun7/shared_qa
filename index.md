@@ -176,11 +176,124 @@ Values in angle brackets are placeholders. `severity`, `warn_if` and `error_if` 
 | NULL_CHECK | `expect_column_values_to_not_be_null` | `not_null_proportion` | `warn_if: ">0"`<br>`error_if: ">1"` |
 | DUPLICATE_CHECK | `expect_column_values_to_be_unique` | `unique_combination_of_columns` | None needed. Fails on any duplicate |
 | FRESHNESS | `expect_row_values_to_have_recent_data` | `recency` | `datepart: day`<br>`interval: 1`<br>`severity: warn`<br>Add a second copy with `interval: 2` for the error |
-| ROW_COUNT on dimensions | `expect_table_row_count_to_be_between` | `equal_rowcount` | `min_value: <min_rows>`<br>`max_value: <max_rows>` |
-| DISTINCT_CHECK | `expect_column_unique_value_count_to_be_between` | `cardinality_equality` | `min_value: <min_keys>`<br>`max_value: <max_keys>` |
-| BUSINESS_COUNT | `expect_table_row_count_to_be_between` | None | `min_value: <min_rows>`<br>`max_value: <max_rows>`<br>`row_condition: "<column> = '<value>'"` |
+| ROW_COUNT on dimensions | `expect_table_row_count_to_equal_other_table`, plus the rolling benchmark on daily counts | `equal_rowcount` | `compare_model: source("<source_name>", "<source_table>")`<br>See [Volume checks](#volume-checks-rolling-benchmark) |
+| DISTINCT_CHECK | `expect_column_distinct_count_to_equal_other_table` | `cardinality_equality` | `compare_model: source("<source_name>", "<source_table>")`<br>`compare_column_name: <source_key>` |
+| BUSINESS_COUNT | The rolling benchmark on daily counts, with the filter in the count | None | Add a filtered count to `daily_row_counts`, for example `count_if(<column> = '<value>')`<br>See [Volume checks](#volume-checks-rolling-benchmark) |
 | ROW_COUNT on the fact, by date | `expect_column_values_to_be_within_n_moving_stdevs` | None | `column_name: "1"`<br>`date_column_name: <date_column>`<br>`sigma_threshold: 3`<br>`take_diffs: false`<br>`take_logs: false` |
 | SUM_CHECK on the fact, by date | `expect_column_values_to_be_within_n_moving_stdevs` | None | `date_column_name: <date_column>`<br>`sigma_threshold: 3`<br>`take_diffs: false`<br>`take_logs: false` |
+
+## Volume checks: rolling benchmark
+
+Each day's number (row count or total) is compared with what's normal for that table, based on the 7 days before it. This replaces comparing each day only with the day before.
+
+### How it compares
+
+1. Take the 7 days before. For example: 98, 102, 100, 97, 103, 99, 101 rows
+2. Average them. That's normal: 100
+3. Work out how far those days usually are from normal (the standard deviation). Here it's about 2
+4. Divide the day's gap from normal by that typical gap. Above 3, the test fails
+
+| Day's rows | Gap from normal | Gap ÷ typical gap | Result |
+|---|---|---|---|
+| 103 | 3 | 1.5 | Pass |
+| 160 | 60 | 30 | Fail |
+
+### Why not compare with the day before
+
+| | Day before only | Rolling benchmark |
+|---|---|---|
+| Compared with | Yesterday | The 7 days before |
+| Allowed change | A fixed percent picked by hand | 3 times the table's own typical gap |
+| Day after a bad day | Fails too, because it's compared with the bad day | Passes, because it's compared with the 7 day normal |
+
+### Facts
+
+Facts keep their old dates, so the test goes straight on the model.
+
+```yaml
+models:
+  - name: <fact_model>
+    data_tests:
+      # daily row count
+      - dbt_expectations.expect_column_values_to_be_within_n_moving_stdevs:
+          arguments:
+            column_name: "1"
+            date_column_name: <date_column>
+            trend_periods: 7
+            sigma_threshold: 3
+            take_diffs: false
+            take_logs: false
+    columns:
+      - name: <amount_column>
+        data_tests:
+          # daily total
+          - dbt_expectations.expect_column_values_to_be_within_n_moving_stdevs:
+              arguments:
+                date_column_name: <date_column>
+                trend_periods: 7
+                sigma_threshold: 3
+                take_diffs: false
+                take_logs: false
+```
+
+If the table drops every weekend, compare with the same weekday last week instead: `lookback_periods: 7` with `take_diffs: true`.
+
+### Full load dimensions
+
+A full load dimension only holds today's data, so it gets two checks.
+
+| Check | What it catches | Test |
+|---|---|---|
+| Row count equals the source table, same day | Our load going wrong | `expect_table_row_count_to_equal_other_table` |
+| Rolling benchmark on saved daily counts | The source itself dropping | `expect_column_values_to_be_within_n_moving_stdevs` |
+
+A small model saves each dimension's row count every day:
+
+{% raw %}
+```sql
+{{ config(
+    materialized='incremental',
+    incremental_strategy='delete+insert',
+    unique_key=['count_date', 'table_name']
+) }}
+
+select {{ dbt.dateadd('day', -1, 'current_date') }} as count_date,
+       '<dim_model_1>' as table_name, count(*) as row_count
+from {{ ref('<dim_model_1>') }}
+union all
+select {{ dbt.dateadd('day', -1, 'current_date') }}, '<dim_model_2>', count(*)
+from {{ ref('<dim_model_2>') }}
+```
+{% endraw %}
+
+```yaml
+models:
+  - name: <dim_model_1>
+    data_tests:
+      - dbt_expectations.expect_table_row_count_to_equal_other_table:
+          arguments:
+            compare_model: source("<source_name>", "<source_table>")
+
+  - name: daily_row_counts
+    columns:
+      - name: row_count
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_within_n_moving_stdevs:
+              arguments:
+                date_column_name: count_date
+                group_by: ["table_name"]
+                trend_periods: 7
+                sigma_threshold: 3
+                take_diffs: false
+                take_logs: false
+```
+
+### Good to know
+
+* Today's date is skipped, because it may still be loading. That's why the daily count is stored against yesterday, so the latest load gets checked on the same run.
+* The benchmark needs 7 days of data before it can flag anything.
+* `delete+insert` replaces the count if the job runs twice in a day, instead of adding a second row.
+* Start with `severity: warn` for 2 to 4 weeks, adjust the limit if it's noisy, then switch to error.
 
 ## SCD2 testing
 
